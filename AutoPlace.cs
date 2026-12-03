@@ -6,17 +6,17 @@ using Terraria.ID;
 using TerrariaApi.Server;
 using TShockAPI;
 
-namespace AutoOceanPlugin
+namespace AutoPlacePlugin
 {
     [ApiVersion(2, 1)]
-    public class AutoOcean : TerrariaPlugin
+    public class AutoPlace : TerrariaPlugin
     {
-        public override string Name => "AutoOcean";
+        public override string Name => "AutoPlace";
         public override string Author => "Custom";
-        public override Version Version => new Version(5, 0, 0);
+        public override Version Version => new Version(5, 1, 0);
         public override string Description => "Flexible builder plugin with directional box, custom dimensions, and help command.";
 
-        public AutoOcean(Main game) : base(game) { }
+        public AutoPlace(Main game) : base(game) { }
 
         // Menyimpan 1 titik referensi utama per pemain
         private Dictionary<int, Point> playerPoints = new Dictionary<int, Point>();
@@ -24,7 +24,7 @@ namespace AutoOceanPlugin
         public override void Initialize()
         {
             ServerApi.Hooks.NetSendData.Register(this, OnSendData);
-            Commands.ChatCommands.Add(new Command("autoblock.use", AutoOceanCommand, "autoblock", "autoplace", "ab"));
+            Commands.ChatCommands.Add(new Command("autoblock.use", AutoPlaceCommand, "autoblock", "autoplace", "ab"));
         }
 
         protected override void Dispose(bool disposing)
@@ -64,7 +64,7 @@ namespace AutoOceanPlugin
         }
 
         // 2. Command Eksekusi dengan Opsi Arah, Ukuran, dan Help
-        private void AutoOceanCommand(CommandArgs args)
+        private void AutoPlaceCommand(CommandArgs args)
         {
             TSPlayer player = args.Player;
             int playerID = player.Index;
@@ -77,7 +77,8 @@ namespace AutoOceanPlugin
                 player.SendInfoMessage("3. Format Command:");
                 player.SendInfoMessage("   • `/autoplace box <lebar> <tinggi> <arah>`");
                 player.SendInfoMessage("   • `/autoplace line <panjang> <arah>`");
-                player.SendInfoMessage("   Arah tersedia: `rb` (Kanan-Bawah), `ra` (Kanan-Atas), `lb` (Kiri-Bawah), `la` (Kiri-Atas).");
+                player.SendInfoMessage("   Arah Kotak (box): `rb` (Kanan-Bawah), `ra` (Kanan-Atas), `lb` (Kiri-Bawah), `la` (Kiri-Atas).");
+                player.SendInfoMessage("   Arah Garis (line): `r` (Kanan), `l` (Kiri), `b` (Bawah), `a` (Atas).");
                 player.SendInfoMessage("   Contoh: `/autoplace box 150 150 rb`");
                 return;
             }
@@ -133,8 +134,8 @@ namespace AutoOceanPlugin
 
             Item heldItem = player.TPlayer.inventory[player.TPlayer.selectedItem];
             bool isWater = (heldItem.type == ItemID.WaterBucket || heldItem.type == ItemID.BottomlessBucket);
-            bool isLava = (heldItem.type == ItemID.LavaBucket || heldItem.type == ItemID.BottomlessBucketLava);
-            bool isHoney = (heldItem.type == ItemID.HoneyBucket);
+            bool isLava = (heldItem.type == ItemID.LavaBucket || heldItem.type == ItemID.BottomlessLavaBucket);
+            bool isHoney = (heldItem.type == ItemID.HoneyBucket || heldItem.type == ItemID.BottomlessHoneyBucket);
 
             if (!isWater && !isLava && !isHoney && heldItem.createTile < 0)
             {
@@ -194,7 +195,6 @@ namespace AutoOceanPlugin
                     case "l": endX = startX - width; endY = startY; break; // Kiri
                     case "b": endX = startX; endY = startY + width; break; // Bawah
                     case "a": endX = startX; endY = startY - width; break; // Atas
-                    case "rb": endX = startX + width; endY = startY + width; break; // Diagonal Kanan-Bawah
                     default: endX = startX + width; endY = startY; break;
                 }
 
