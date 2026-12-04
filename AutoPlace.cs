@@ -13,8 +13,8 @@ namespace AutoPlacePlugin
     {
         public override string Name => "AutoPlace";
         public override string Author => "Custom";
-        public override Version Version => new Version(5, 1, 0);
-        public override string Description => "Flexible builder plugin with directional box, custom dimensions, and help command.";
+        public override Version Version => new Version(5, 2, 0);
+        public override string Description => "Flexible builder plugin with Ice Rod tile detection, directional box, and custom dimensions.";
 
         public AutoPlace(Main game) : base(game) { }
 
@@ -23,7 +23,8 @@ namespace AutoPlacePlugin
 
         public override void Initialize()
         {
-            ServerApi.Hooks.NetSendData.Register(this, OnSendData);
+            // Menggunakan Hook GetData untuk mendeteksi aksi tile (ketika klik pakai Ice Rod)
+            ServerApi.Hooks.NetGetData.Register(this, OnGetData);
             Commands.ChatCommands.Add(new Command("autoblock.use", AutoPlaceCommand, "autoblock", "autoplace", "ab"));
         }
 
@@ -31,32 +32,42 @@ namespace AutoPlacePlugin
         {
             if (disposing)
             {
-                ServerApi.Hooks.NetSendData.Deregister(this, OnSendData);
+                ServerApi.Hooks.NetGetData.Deregister(this, OnGetData);
             }
             base.Dispose(disposing);
         }
 
-        // 1. Tangkap 1 titik klik pakai Ice Rod (Item ID 733) sebagai titik awal/anchor
-        private void OnSendData(SendDataEventArgs args)
+        // 1. Tangkap paket data saat pemain mengirim aksi tile ke server
+        private void OnGetData(GetDataEventArgs args)
         {
-            if (args.MsgId == PacketTypes.ProjectileNew)
+            // PacketTypes.Tile mencakup aksi pemain menaruh tile / menggunakan item berbasis tile seperti Ice Rod
+            if (args.MsgId == PacketTypes.Tile)
             {
-                int projIndex = args.number;
-                if (projIndex >= 0 && projIndex < Main.maxProjectiles)
-                {
-                    Projectile proj = Main.projectile[projIndex];
-                    if (proj.active && proj.owner >= 0 && proj.owner < Main.maxPlayers)
-                    {
-                        TSPlayer tsply = TShock.Players[proj.owner];
-                        if (tsply == null || !tsply.Active) return;
+                TSPlayer tsply = TShock.Players[args.Who];
+                if (tsply == null || !tsply.Active) return;
 
-                        if (tsply.TPlayer.inventory[tsply.TPlayer.selectedItem].type == 733)
+                // Cek apakah pemain sedang memegang Ice Rod (Item ID 733) di slot hotbar aktifnya
+                if (tsply.TPlayer.inventory[tsply.TPlayer.selectedItem].type == 733)
+                {
+                    using (var data = new System.IO.BinaryReader(new System.IO.MemoryStream(args.Msg.readBuffer, args.Index, args.Length)))
+                    {
+                        byte action = data.ReadByte();
+                        int x = data.ReadInt16();
+                        int y = data.ReadInt16();
+
+                        // Aksi 1 atau sejenisnya biasanya menandakan player menaruh/mengklik tile
+                        if (action == 1 || action == 0) 
                         {
-                            int playerID = proj.owner;
-                            Point clickedPoint = new Point((int)(proj.Center.X / 16f), (int)(proj.Center.Y / 16f));
-                            
+                            int playerID = tsply.Index;
+                            Point clickedPoint = new Point(x, y);
+
                             playerPoints[playerID] = clickedPoint;
-                            tsply.SendSuccessMessage($"[AutoPlace] Titik awal (Anchor) ditandai di X:{clickedPoint.X}, Y:{clickedPoint.Y}. Ketik /autoplace help untuk melihat cara pakai!");
+                            tsply.SendSuccessMessage($"[AutoPlace] Titik sudah ditandai di X:{clickedPoint.X}, Y:{clickedPoint.Y}! Ketik /autoplace help");
+                            
+                            // Batalkan paket asli supaya es bawaan Ice Rod tidak merusak dunia/menumpuk blok
+                            args.Handled = true;
+                            // Kirim ulang koreksi tile ke client agar tidak terjadi desync
+                            NetMessage.SendTileSquare(tsply.Index, x, y, 3);
                         }
                     }
                 }
@@ -72,7 +83,7 @@ namespace AutoPlacePlugin
             if (args.Parameters.Count == 0 || args.Parameters[0].ToLower() == "help")
             {
                 player.SendInfoMessage("=== PANDUAN AUTOPLACE ===");
-                player.SendInfoMessage("1. Klik 1 titik di dunia menggunakan **Ice Rod** sebagai titik awal.");
+                player.SendInfoMessage("1. Klik 1 titik di dunia menggunakan **Ice Rod** (notifikasi titik ditandai akan muncul).");
                 player.SendInfoMessage("2. Pegang item block atau ember cairan (air/lava/madu) di hotbar.");
                 player.SendInfoMessage("3. Format Command:");
                 player.SendInfoMessage("   • `/autoplace box <lebar> <tinggi> <arah>`");
@@ -117,7 +128,7 @@ namespace AutoPlacePlugin
             }
             else if (mode == "line")
             {
-                if (!int.TryParse(args.Parameters[1], out width)) // width dipakai sebagai panjang line
+                if (!int.TryParse(args.Parameters[1], out width))
                 {
                     player.SendErrorMessage("[AutoPlace] Panjang garis harus berupa angka!");
                     return;
@@ -125,7 +136,6 @@ namespace AutoPlacePlugin
                 direction = args.Parameters.Count > 2 ? args.Parameters[2].ToLower() : "r";
             }
 
-            // Batasan ukuran maksimum agar server tetap aman dari lag/crash
             if (width > 500 || height > 500 || (width * height > 250000))
             {
                 player.SendErrorMessage("[AutoPlace] Ukuran terlalu besar! Maksimal total 250.000 blok per eksekusi.");
@@ -149,24 +159,23 @@ namespace AutoPlacePlugin
 
             int minX = startX, maxX = startX, minY = startY, maxY = startY;
 
-            // Hitung koordinat berdasarkan arah yang dipilih
             if (mode == "box")
             {
                 switch (direction)
                 {
-                    case "rb": // Kanan-Bawah (Right-Bottom)
+                    case "rb": 
                         minX = startX; maxX = startX + width;
                         minY = startY; maxY = startY + height;
                         break;
-                    case "ra": // Kanan-Atas (Right-Above)
+                    case "ra": 
                         minX = startX; maxX = startX + width;
                         minY = startY - height; maxY = startY;
                         break;
-                    case "lb": // Kiri-Bawah (Left-Bottom)
+                    case "lb": 
                         minX = startX - width; maxX = startX;
                         minY = startY; maxY = startY + height;
                         break;
-                    case "la": // Kiri-Atas (Left-Above)
+                    case "la": 
                         minX = startX - width; maxX = startX;
                         minY = startY - height; maxY = startY;
                         break;
@@ -191,10 +200,10 @@ namespace AutoPlacePlugin
                 int endX = startX, endY = startY;
                 switch (direction)
                 {
-                    case "r": endX = startX + width; endY = startY; break; // Kanan
-                    case "l": endX = startX - width; endY = startY; break; // Kiri
-                    case "b": endX = startX; endY = startY + width; break; // Bawah
-                    case "a": endX = startX; endY = startY - width; break; // Atas
+                    case "r": endX = startX + width; endY = startY; break; 
+                    case "l": endX = startX - width; endY = startY; break; 
+                    case "b": endX = startX; endY = startY + width; break; 
+                    case "a": endX = startX; endY = startY - width; break; 
                     default: endX = startX + width; endY = startY; break;
                 }
 
