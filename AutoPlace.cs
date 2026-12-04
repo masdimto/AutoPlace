@@ -13,7 +13,7 @@ namespace AutoPlacePlugin
     {
         public override string Name => "AutoPlace";
         public override string Author => "Custom";
-        public override Version Version => new Version(5, 3, 0);
+        public override Version Version => new Version(5, 4, 0);
         public override string Description => "Flexible builder plugin with Ice Rod tile detection, directional box, and custom dimensions.";
 
         public AutoPlace(Main game) : base(game) { }
@@ -37,10 +37,10 @@ namespace AutoPlacePlugin
 
         private void OnGetData(GetDataEventArgs args)
         {
-            // Menggunakan MsgID dan Player sesuai standar TShock terbaru
             if (args.MsgID == PacketTypes.Tile)
             {
-                TSPlayer tsply = args.Player;
+                // Mengambil pemain yang mengirim packet berdasarkan whoAmI
+                TSPlayer tsply = TShock.Players[args.Msg.whoAmI];
                 if (tsply == null || !tsply.Active) return;
 
                 if (tsply.TPlayer.inventory[tsply.TPlayer.selectedItem].type == 733)
