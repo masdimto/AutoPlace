@@ -38,7 +38,7 @@ namespace AutoPlaceCommandPlugin
             TSPlayer player = args.Player;
             if (player == null || !player.Active) return;
 
-            // Mengambil posisi tile tempat player berada (dibagi 16 untuk konversi pixel ke tile coordinate)
+            // Mengambil posisi tile tempat player berada
             int tileX = (int)(player.TPlayer.position.X / 16f);
             int tileY = (int)(player.TPlayer.position.Y / 16f);
 
