@@ -6,79 +6,58 @@ using Terraria.ID;
 using TerrariaApi.Server;
 using TShockAPI;
 
-namespace AutoPlacePlugin
+namespace AutoPlaceCommandPlugin
 {
     [ApiVersion(2, 1)]
-    public class AutoPlace : TerrariaPlugin
+    public class AutoPlaceCommand : TerrariaPlugin
     {
-        public override string Name => "AutoPlace";
+        public override string Name => "AutoPlaceCommand";
         public override string Author => "Custom";
-        public override Version Version => new Version(5, 4, 0);
-        public override string Description => "Flexible builder plugin with Ice Rod tile detection, directional box, and custom dimensions.";
+        public override Version Version => new Version(1, 0, 0);
+        public override string Description => "Builder plugin using player position command instead of items.";
 
-        public AutoPlace(Main game) : base(game) { }
+        public AutoPlaceCommand(Main game) : base(game) { }
 
+        // Menyimpan titik koordinat anchor per pemain
         private Dictionary<int, Point> playerPoints = new Dictionary<int, Point>();
 
         public override void Initialize()
         {
-            ServerApi.Hooks.NetGetData.Register(this, OnGetData);
-            Commands.ChatCommands.Add(new Command("autoblock.use", AutoPlaceCommand, "autoblock", "autoplace", "ab"));
+            Commands.ChatCommands.Add(new Command("autoblock.use", SetPointCommand, "titik", "tp1"));
+            Commands.ChatCommands.Add(new Command("autoblock.use", ExecuteCommand, "autoblock", "autoplace", "ab"));
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing)
-            {
-                ServerApi.Hooks.NetGetData.Deregister(this, OnGetData);
-            }
             base.Dispose(disposing);
         }
 
-        private void OnGetData(GetDataEventArgs args)
+        // 1. Command /titik untuk merekam posisi player saat ini (termasuk saat terbang)
+        private void SetPointCommand(CommandArgs args)
         {
-            if (args.MsgID == PacketTypes.Tile)
-            {
-                // Mengambil pemain yang mengirim packet berdasarkan whoAmI
-                TSPlayer tsply = TShock.Players[args.Msg.whoAmI];
-                if (tsply == null || !tsply.Active) return;
+            TSPlayer player = args.Player;
+            if (player == null || !player.Active) return;
 
-                if (tsply.TPlayer.inventory[tsply.TPlayer.selectedItem].type == 733)
-                {
-                    using (var data = new System.IO.MemoryStream(args.Msg.readBuffer, args.Index, args.Length))
-                    using (var reader = new System.IO.BinaryReader(data))
-                    {
-                        byte action = reader.ReadByte();
-                        int x = reader.ReadInt16();
-                        int y = reader.ReadInt16();
+            // Mengambil posisi tile tempat player berada (dibagi 16 untuk konversi pixel ke tile coordinate)
+            int tileX = (int)(player.TPlayer.position.X / 16f);
+            int tileY = (int)(player.TPlayer.position.Y / 16f);
 
-                        if (action == 1 || action == 0) 
-                        {
-                            int playerID = tsply.Index;
-                            Point clickedPoint = new Point(x, y);
-
-                            playerPoints[playerID] = clickedPoint;
-                            tsply.SendSuccessMessage($"[AutoPlace] Titik sudah ditandai di X:{clickedPoint.X}, Y:{clickedPoint.Y}! Ketik /autoplace help");
-                            
-                            args.Handled = true;
-                            NetMessage.SendTileSquare(tsply.Index, x, y, 3);
-                        }
-                    }
-                }
-            }
+            playerPoints[player.Index] = new Point(tileX, tileY);
+            player.SendSuccessMessage($"[AutoPlace] Titik berhasil disimpan di X:{tileX}, Y:{tileY} (Posisi saat ini dicatat)!");
         }
 
-        private void AutoPlaceCommand(CommandArgs args)
+        // 2. Command Eksekusi Utama
+        private void ExecuteCommand(CommandArgs args)
         {
             TSPlayer player = args.Player;
             int playerID = player.Index;
 
             if (args.Parameters.Count == 0 || args.Parameters[0].ToLower() == "help")
             {
-                player.SendInfoMessage("=== PANDUAN AUTOPLACE ===");
-                player.SendInfoMessage("1. Klik 1 titik di dunia menggunakan **Ice Rod** (notifikasi titik ditandai akan muncul).");
+                player.SendInfoMessage("=== PANDUAN AUTOPLACE COMMAND ===");
+                player.SendInfoMessage("1. Berdiri/terbang di posisi awal, lalu ketik: `/titik`");
                 player.SendInfoMessage("2. Pegang item block atau ember cairan (air/lava/madu) di hotbar.");
-                player.SendInfoMessage("3. Format Command:");
+                player.SendInfoMessage("3. Gunakan command eksekusi:");
                 player.SendInfoMessage("   • `/autoplace box <lebar> <tinggi> <arah>`");
                 player.SendInfoMessage("   • `/autoplace line <panjang> <arah>`");
                 player.SendInfoMessage("   Arah Kotak (box): `rb` (Kanan-Bawah), `ra` (Kanan-Atas), `lb` (Kiri-Bawah), `la` (Kiri-Atas).");
@@ -89,7 +68,7 @@ namespace AutoPlacePlugin
 
             if (!playerPoints.ContainsKey(playerID))
             {
-                player.SendErrorMessage("[AutoPlace] Kamu belum menandai titik awal! Klik 1 kali menggunakan Ice Rod terlebih dahulu.");
+                player.SendErrorMessage("[AutoPlace] Kamu belum menentukan titik! Ketik `/titik` terlebih dahulu di tempatmu berdiri/terbang.");
                 return;
             }
 
@@ -186,7 +165,7 @@ namespace AutoPlacePlugin
                         ApplyMaterial(x, y, heldItem, isWater, isLava, isHoney);
                     }
                 }
-                player.SendSuccessMessage($"[AutoPlace] Berhasil membuat kotak ukuran {width}x{height} (arah: {direction})!");
+                player.SendSuccessMessage($"[AutoPlace] Berhasil membuat kotak ukuran {width}x{height} dari posisi awal!");
             }
             else if (mode == "line")
             {
@@ -206,7 +185,7 @@ namespace AutoPlacePlugin
                 minY = Math.Min(startY, endY);
                 maxY = Math.Max(startY, endY);
 
-                player.SendSuccessMessage($"[AutoPlace] Berhasil membuat garis sepanjang {width} blok (arah: {direction})!");
+                player.SendSuccessMessage($"[AutoPlace] Berhasil membuat garis sepanjang {width} blok!");
             }
 
             int finalWidth = maxX - minX + 1;
