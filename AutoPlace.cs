@@ -13,17 +13,15 @@ namespace AutoPlacePlugin
     {
         public override string Name => "AutoPlace";
         public override string Author => "Custom";
-        public override Version Version => new Version(5, 2, 0);
+        public override Version Version => new Version(5, 3, 0);
         public override string Description => "Flexible builder plugin with Ice Rod tile detection, directional box, and custom dimensions.";
 
         public AutoPlace(Main game) : base(game) { }
 
-        // Menyimpan 1 titik referensi utama per pemain
         private Dictionary<int, Point> playerPoints = new Dictionary<int, Point>();
 
         public override void Initialize()
         {
-            // Menggunakan Hook GetData untuk mendeteksi aksi tile (ketika klik pakai Ice Rod)
             ServerApi.Hooks.NetGetData.Register(this, OnGetData);
             Commands.ChatCommands.Add(new Command("autoblock.use", AutoPlaceCommand, "autoblock", "autoplace", "ab"));
         }
@@ -37,25 +35,23 @@ namespace AutoPlacePlugin
             base.Dispose(disposing);
         }
 
-        // 1. Tangkap paket data saat pemain mengirim aksi tile ke server
         private void OnGetData(GetDataEventArgs args)
         {
-            // PacketTypes.Tile mencakup aksi pemain menaruh tile / menggunakan item berbasis tile seperti Ice Rod
-            if (args.MsgId == PacketTypes.Tile)
+            // Menggunakan MsgID dan Player sesuai standar TShock terbaru
+            if (args.MsgID == PacketTypes.Tile)
             {
-                TSPlayer tsply = TShock.Players[args.Who];
+                TSPlayer tsply = args.Player;
                 if (tsply == null || !tsply.Active) return;
 
-                // Cek apakah pemain sedang memegang Ice Rod (Item ID 733) di slot hotbar aktifnya
                 if (tsply.TPlayer.inventory[tsply.TPlayer.selectedItem].type == 733)
                 {
-                    using (var data = new System.IO.BinaryReader(new System.IO.MemoryStream(args.Msg.readBuffer, args.Index, args.Length)))
+                    using (var data = new System.IO.MemoryStream(args.Msg.readBuffer, args.Index, args.Length))
+                    using (var reader = new System.IO.BinaryReader(data))
                     {
-                        byte action = data.ReadByte();
-                        int x = data.ReadInt16();
-                        int y = data.ReadInt16();
+                        byte action = reader.ReadByte();
+                        int x = reader.ReadInt16();
+                        int y = reader.ReadInt16();
 
-                        // Aksi 1 atau sejenisnya biasanya menandakan player menaruh/mengklik tile
                         if (action == 1 || action == 0) 
                         {
                             int playerID = tsply.Index;
@@ -64,9 +60,7 @@ namespace AutoPlacePlugin
                             playerPoints[playerID] = clickedPoint;
                             tsply.SendSuccessMessage($"[AutoPlace] Titik sudah ditandai di X:{clickedPoint.X}, Y:{clickedPoint.Y}! Ketik /autoplace help");
                             
-                            // Batalkan paket asli supaya es bawaan Ice Rod tidak merusak dunia/menumpuk blok
                             args.Handled = true;
-                            // Kirim ulang koreksi tile ke client agar tidak terjadi desync
                             NetMessage.SendTileSquare(tsply.Index, x, y, 3);
                         }
                     }
@@ -74,7 +68,6 @@ namespace AutoPlacePlugin
             }
         }
 
-        // 2. Command Eksekusi dengan Opsi Arah, Ukuran, dan Help
         private void AutoPlaceCommand(CommandArgs args)
         {
             TSPlayer player = args.Player;
@@ -100,7 +93,7 @@ namespace AutoPlacePlugin
                 return;
             }
 
-            string mode = args.Parameters[0].ToLower(); // box atau line
+            string mode = args.Parameters[0].ToLower();
 
             if (mode != "box" && mode != "line")
             {
