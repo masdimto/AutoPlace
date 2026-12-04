@@ -13,12 +13,11 @@ namespace AutoPlaceCommandPlugin
     {
         public override string Name => "AutoPlaceCommand";
         public override string Author => "Custom";
-        public override Version Version => new Version(1, 0, 0);
-        public override string Description => "Builder plugin using player position command instead of items.";
+        public override Version Version => new Version(1, 1, 0);
+        public override string Description => "Builder plugin using player position command without strict limits.";
 
         public AutoPlaceCommand(Main game) : base(game) { }
 
-        // Menyimpan titik koordinat anchor per pemain
         private Dictionary<int, Point> playerPoints = new Dictionary<int, Point>();
 
         public override void Initialize()
@@ -32,21 +31,18 @@ namespace AutoPlaceCommandPlugin
             base.Dispose(disposing);
         }
 
-        // 1. Command /titik untuk merekam posisi player saat ini (termasuk saat terbang)
         private void SetPointCommand(CommandArgs args)
         {
             TSPlayer player = args.Player;
             if (player == null || !player.Active) return;
 
-            // Mengambil posisi tile tempat player berada
             int tileX = (int)(player.TPlayer.position.X / 16f);
             int tileY = (int)(player.TPlayer.position.Y / 16f);
 
             playerPoints[player.Index] = new Point(tileX, tileY);
-            player.SendSuccessMessage($"[AutoPlace] Titik berhasil disimpan di X:{tileX}, Y:{tileY} (Posisi saat ini dicatat)!");
+            player.SendSuccessMessage($"[AutoPlace] Titik disimpan di X:{tileX}, Y:{tileY}!");
         }
 
-        // 2. Command Eksekusi Utama
         private void ExecuteCommand(CommandArgs args)
         {
             TSPlayer player = args.Player;
@@ -54,21 +50,16 @@ namespace AutoPlaceCommandPlugin
 
             if (args.Parameters.Count == 0 || args.Parameters[0].ToLower() == "help")
             {
-                player.SendInfoMessage("=== PANDUAN AUTOPLACE COMMAND ===");
-                player.SendInfoMessage("1. Berdiri/terbang di posisi awal, lalu ketik: `/titik`");
-                player.SendInfoMessage("2. Pegang item block atau ember cairan (air/lava/madu) di hotbar.");
-                player.SendInfoMessage("3. Gunakan command eksekusi:");
-                player.SendInfoMessage("   • `/autoplace box <lebar> <tinggi> <arah>`");
-                player.SendInfoMessage("   • `/autoplace line <panjang> <arah>`");
-                player.SendInfoMessage("   Arah Kotak (box): `rb` (Kanan-Bawah), `ra` (Kanan-Atas), `lb` (Kiri-Bawah), `la` (Kiri-Atas).");
-                player.SendInfoMessage("   Arah Garis (line): `r` (Kanan), `l` (Kiri), `b` (Bawah), `a` (Atas).");
-                player.SendInfoMessage("   Contoh: `/autoplace box 150 150 rb`");
+                player.SendInfoMessage("=== PANDUAN AUTOPLACE (NO LIMIT) ===");
+                player.SendInfoMessage("1. Ketik `/titik` di posisi awal.");
+                player.SendInfoMessage("2. Pegang blok atau ember cairan.");
+                player.SendInfoMessage("3. Ketik `/autoplace box <lebar> <tinggi> <arah>` atau `/autoplace line <panjang> <arah>`");
                 return;
             }
 
             if (!playerPoints.ContainsKey(playerID))
             {
-                player.SendErrorMessage("[AutoPlace] Kamu belum menentukan titik! Ketik `/titik` terlebih dahulu di tempatmu berdiri/terbang.");
+                player.SendErrorMessage("[AutoPlace] Belum ada titik! Ketik `/titik` dulu.");
                 return;
             }
 
@@ -76,13 +67,13 @@ namespace AutoPlaceCommandPlugin
 
             if (mode != "box" && mode != "line")
             {
-                player.SendErrorMessage("[AutoPlace] Mode tidak valid! Gunakan `box` atau `line`. Ketik `/autoplace help` untuk bantuan.");
+                player.SendErrorMessage("[AutoPlace] Mode salah! Gunakan `box` atau `line`.");
                 return;
             }
 
             if (args.Parameters.Count < 3)
             {
-                player.SendErrorMessage("[AutoPlace] Format kurang lengkap! Contoh: `/autoplace box 150 150 rb`");
+                player.SendErrorMessage("[AutoPlace] Format kurang lengkap!");
                 return;
             }
 
@@ -93,7 +84,7 @@ namespace AutoPlaceCommandPlugin
             {
                 if (!int.TryParse(args.Parameters[1], out width) || !int.TryParse(args.Parameters[2], out height))
                 {
-                    player.SendErrorMessage("[AutoPlace] Ukuran lebar dan tinggi harus berupa angka!");
+                    player.SendErrorMessage("[AutoPlace] Ukuran harus angka!");
                     return;
                 }
                 direction = args.Parameters.Count > 3 ? args.Parameters[3].ToLower() : "rb";
@@ -102,17 +93,13 @@ namespace AutoPlaceCommandPlugin
             {
                 if (!int.TryParse(args.Parameters[1], out width))
                 {
-                    player.SendErrorMessage("[AutoPlace] Panjang garis harus berupa angka!");
+                    player.SendErrorMessage("[AutoPlace] Panjang harus angka!");
                     return;
                 }
                 direction = args.Parameters.Count > 2 ? args.Parameters[2].ToLower() : "r";
             }
 
-            if (width > 500 || height > 500 || (width * height > 250000))
-            {
-                player.SendErrorMessage("[AutoPlace] Ukuran terlalu besar! Maksimal total 250.000 blok per eksekusi.");
-                return;
-            }
+            // Batasan sudah dihapus/dinaikin jauh agar kamu bebas berekspresi
 
             Item heldItem = player.TPlayer.inventory[player.TPlayer.selectedItem];
             bool isWater = (heldItem.type == ItemID.WaterBucket || heldItem.type == ItemID.BottomlessBucket);
@@ -121,7 +108,7 @@ namespace AutoPlaceCommandPlugin
 
             if (!isWater && !isLava && !isHoney && heldItem.createTile < 0)
             {
-                player.SendErrorMessage("[AutoPlace] Pegang Ember cairan atau Block yang valid di hotbar tanganmu!");
+                player.SendErrorMessage("[AutoPlace] Pegang block atau ember cairan yang valid!");
                 return;
             }
 
@@ -165,7 +152,7 @@ namespace AutoPlaceCommandPlugin
                         ApplyMaterial(x, y, heldItem, isWater, isLava, isHoney);
                     }
                 }
-                player.SendSuccessMessage($"[AutoPlace] Berhasil membuat kotak ukuran {width}x{height} dari posisi awal!");
+                player.SendSuccessMessage($"[AutoPlace] Berhasil membuat kotak ukuran {width}x{height}!");
             }
             else if (mode == "line")
             {
